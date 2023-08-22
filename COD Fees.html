@@ -1,0 +1,32 @@
+/**
+ * Snippet Name:	WooCommerce checkout fee for specific payment method selected
+ * Snippet Author:	ecommercehints.com
+ */
+
+// Add the fixed fee for the specific payment method
+add_action( 'woocommerce_cart_calculate_fees', 'ecommercehints_payment_method_fixed_fee', 10 );
+function ecommercehints_payment_method_fixed_fee() {
+	if( 'cod' == WC()->session->get( 'chosen_payment_method' ) ) { // The payment method ID
+		WC()->cart->add_fee( 'Cash on delivery fee', 50 ); // The fee label and amount
+	}
+}
+
+// Show the fixed fee amount right of the payment method name
+add_filter( 'woocommerce_gateway_icon', 'ecommercehints_show_fee_label', 10, 2 );
+function ecommercehints_show_fee_label( $icon_html, $gateway_id ) {
+	if( 'cod' === $gateway_id ) {
+		return '<small>(' . wc_price( 50 ) . ' fee)</small>'; // The fee amount
+	}
+}
+
+// JavaScript to update the totals on payment method selection
+add_action( 'wp_footer', 'update_checkout_totals' );
+function update_checkout_totals() { ?>
+<script>
+	jQuery( function( $ ) {
+	$( 'form.checkout' ).on( 'change', 'input[name^="payment_method"]', function() {
+		$( 'body' ).trigger( 'update_checkout' );
+	});
+});
+</script>
+<?php }
