@@ -1,0 +1,114 @@
+// Add this code to your functions.php file
+
+// Function to display sticky navigation bar
+function woocommerce_sticky_navigation_bar() {
+?>
+<div class="sticky-section">
+  <ul class="sticky-section-nav" style="background-color: #fff; border-color: #000">
+    <li class="sticky-section-bar-nav-grid sticky-section-bar-nav-grid-1">
+      <a class="sticky-section-icon-1" href="/home">
+        <img src="https://cdn.shopify.com/s/files/1/0732/1701/6089/files/home_1.png?v=1684754596"
+          style="width: 20px;  ">
+        <span class="sticky-section-menu-title" style="display: block;color: #000;">Home</span>
+      </a>
+    </li>
+    <li class="sticky-section-bar-nav-grid sticky-section-bar-nav-grid-2">
+      <a class="sticky-section-icon-2" href="/collections/all">
+        <img src="https://cdn.shopify.com/s/files/1/0732/1701/6089/files/category.png?v=1684754597"
+          style="width: 20px;  ">
+        <span class="sticky-section-menu-title" style="display: block;color: #000;">Categories</span>
+      </a>
+    </li>
+    <li class="sticky-section-bar-nav-grid sticky-section-bar-nav-grid-3">
+      <a class="sticky-section-icon-3" href="/cart">
+        <img src="https://cdn.shopify.com/s/files/1/0732/1701/6089/files/shopping-cart.png?v=1684754596"
+          style="width: 20px;  ">
+        <span class="sticky-section-menu-title" style="display: block;color: #000;">Cart</span>
+      </a>
+    </li>
+    <li class="sticky-section-bar-nav-grid sticky-section-bar-nav-grid-4">
+      <a class="sticky-section-icon-4" href="/cart">
+        <img src="https://cdn.shopify.com/s/files/1/0732/1701/6089/files/user.png?v=1684754597" style="width: 20px;  ">
+        <span class="sticky-section-menu-title" style="display: block;color: #000;">Cart</span>
+      </a>
+    </li>
+  </ul>
+</div>
+
+<style>
+  /* Add some styling for the sticky section */
+  .sticky-section {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    background-color: #f8f8f8;
+    padding: 10px;
+    text-align: center;
+    z-index: 99;
+    display: flex;
+    height: 70px;
+    justify-content: space-around;
+    box-shadow: 0 0 10px rgba(0, 0, 0, .11);
+  }
+
+  .sticky-section-nav {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    background-color: #f8f8f8;
+    padding: 10px;
+    text-align: center;
+    z-index: 999;
+    display: flex;
+    height: 70px;
+    justify-content: space-around;
+    box-shadow: 0 0 10px rgba(0, 0, 0, .11);
+    margin: 0px !important;
+  }
+
+  /* Hide the sticky section on desktop screens */
+  @media only screen and (min-width: 768px) {
+    .sticky-section {
+      display: none;
+    }
+  }
+
+  /* styling for the links */
+  .sticky-section-bar-nav-grid a {
+    color: #000;
+    text-decoration: none;
+    margin: 10px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    align-content: center;
+    align-items: center;
+  }
+
+  /* add font awesome icons */
+  .sticky-section .fa {
+    font-size: 1.6rem;
+  }
+
+  .sticky-section-bar-nav-grid {
+    align-items: center;
+
+    display: flex;
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 0px 20px;
+    position: relative;
+  }
+
+  .sticky-section-bar-nav-grid-1,
+  .sticky-section-bar-nav-grid-2,
+  .sticky-section-bar-nav-grid-3 {
+    border-right: 1px solid #eee;
+  }
+</style>
+
+<?php
+}
+
+// Hook the function to the wp_footer action
+add_action('wp_footer', 'woocommerce_sticky_navigation_bar');
