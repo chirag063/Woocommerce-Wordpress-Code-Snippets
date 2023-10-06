@@ -1,0 +1,84 @@
+//Hide on Checkout and Thank You Page
+
+class floating_wa_chat_widget {
+  public function __construct() {
+    function floating_wa_chat_widget() {
+  if ( !is_checkout() && !is_order_received_page() ) {
+    ?>
+   
+  
+      <style>
+        .wa-btn-float {
+            position: fixed;
+            position: fixed;
+            width: 50px;
+            height: 45px;
+            bottom: 75px;
+            right: 0px;
+            padding: 0px 15px 0px 15px;
+            /* margin-right: -3px; */
+            background-color: #25d366;
+            color: #FFF;
+            border-radius: 50px 0px 0px 50px;
+            display: flex;
+            font-size: 30px;
+            box-shadow: 2px 2px 11px #212b3647;
+            z-index: 100;
+            text-decoration: none;
+            justify-content: center;
+            align-items: center;
+        }
+        .wa-btn-float i{
+          font-size: 24px;
+        }
+      </style>
+          <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.5.0/css/font-awesome.min.css">
+      <a href="https://api.whatsapp.com/send?phone=+971504466468&text=Chat With us" " class="wa-btn-float" target="_blank">
+          <i class="fa fa-whatsapp wa-btn-icon"></i>
+      </a>
+
+      <style>
+          .wa-tooltip {
+              visibility: hidden;
+              position: fixed;
+              bottom: 120px;
+              right: 40px;
+              padding: 5px 10px;
+              background-color: #25d366;
+              color: #fff;
+              border-radius: 5px;
+              text-align: center;
+              z-index: 101;
+              opacity: 0;
+              transition: opacity 0.3s ease-in-out;
+          }
+          .wa-btn-float:hover + .wa-tooltip {
+              visibility: visible;
+              opacity: 1;
+          }
+      </style>
+      <div class="wa-tooltip">Let's Chat</div>
+      <script>
+          setTimeout(function() {
+              var tooltip = document.querySelector(".wa-tooltip");
+              tooltip.style.visibility = "visible";
+              tooltip.style.opacity = "1";
+          }, 5000);
+          
+          setTimeout(function() {
+              var tooltip = document.querySelector(".wa-tooltip");
+              tooltip.style.visibility = "hidden";
+              tooltip.style.opacity = "0";
+          }, 10000);
+      </script>
+  
+
+    <?php
+  }
+}
+add_action( 'wp_footer', 'floating_wa_chat_widget' );
+
+}
+}
+new floating_wa_chat_widget();
+
