@@ -1,0 +1,78 @@
+//// Custom CSS
+
+small {
+    font-size: 100%;
+    color: green;
+}
+
+
+
+add_filter( 'woocommerce_gateway_title', 'add_discount_amount_to_gateway_title', 10, 2 );
+function add_discount_amount_to_gateway_title( $title, $gateway_id ) {
+    // Set the discount amounts for each payment gateway
+    $discounts = array(
+        'phonepe' => 15,
+        'wc-upi' => 3,
+        'stripe' => 3,
+    );
+
+    // Check if a discount is set for the selected payment gateway
+    if ( isset( $discounts[ $gateway_id ] ) ) {
+        $discount_amount = $discounts[ $gateway_id ];
+        $title .= " <span style='color: green;'>(-$discount_amount% off)</span>";
+    }
+
+    return $title;
+}
+
+add_action( 'woocommerce_cart_calculate_fees', 'apply_discount_based_on_payment_gateway', 10, 1 );
+function apply_discount_based_on_payment_gateway( $cart ) {
+    if ( is_admin() && ! defined( 'DOING_AJAX' ) )
+        return;
+
+    // Set the discount amounts for each payment gateway
+    $discounts = array(
+        'phonepe' => 15,
+        'wc-upi' => 3,
+        'stripe' => 3,
+    );
+
+    // Get the selected payment gateway
+    $chosen_gateway = WC()->session->get( 'chosen_payment_method' );
+
+    // Check if a discount is set for the selected payment gateway
+    if ( isset( $discounts[ $chosen_gateway ] ) ) {
+        $discount_amount = $discounts[ $chosen_gateway ];
+
+        // Calculate the discount
+        $discount = $cart->subtotal * ( $discount_amount / 100 );
+
+        // Add the discount as a fee
+        $cart->add_fee( "Discount for $chosen_gateway", -$discount );
+    }
+
+    // Add fixed fee for 'cod' payment method
+    if( 'cod' == $chosen_gateway ) {
+        WC()->cart->add_fee( 'Cash on delivery fee', 99 );
+    }
+}
+
+add_filter( 'woocommerce_gateway_icon', 'cds_show_fee_label', 10, 2 );
+function cds_show_fee_label( $icon_html, $gateway_id ) {
+    if( 'cod' === $gateway_id ) {
+        return '<small>(' . wc_price( 99 ) . ' fee)</small>';
+    }
+}
+
+add_action( 'woocommerce_review_order_before_payment', 'ts_refresh_payment_method' );
+function ts_refresh_payment_method(){
+?>
+<script type="text/javascript">
+(function($){
+$( 'form.checkout' ).on( 'change', 'input[name^="payment_method"]', function() {
+$('body').trigger('update_checkout');
+});
+})(jQuery);
+</script>
+<?php
+}
