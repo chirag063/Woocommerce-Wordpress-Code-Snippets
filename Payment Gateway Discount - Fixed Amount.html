@@ -2,7 +2,7 @@ add_filter( 'woocommerce_gateway_title', 'add_discount_amount_to_gateway_title',
 function add_discount_amount_to_gateway_title( $title, $gateway_id ) {
     // Set the discount amounts for each payment gateway
     $discounts = array(
-        'wc-upi' => 10,
+        'razorpay' => 10,
         'paytm' => 199,
         'stripe' => 100,
     );
@@ -24,7 +24,7 @@ function apply_discount_based_on_payment_gateway( $cart ) {
 
     // Set the discount amounts for each payment gateway
     $discounts = array(
-        'wc-upi' => 10,
+        'razorpay' => 10,
         'paytm' => 199,
         'stripe' => 100,
     );

@@ -1,0 +1,56 @@
+\\\CSS
+
+.custom-product-badge.shop-badge {
+    position: absolute;
+    top: 10px;
+    right: 0px;
+    background-color: #ff0000;
+    color: #ffffff;
+    padding: 5px;
+		z-index: 100;
+}
+
+.custom-product-badge.single-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background-color: #0000ff;
+    color: #ffffff;
+    padding: 5px;
+}
+
+
+////Code
+
+function cursorbot_custom_product_badge_field() {
+    global $woocommerce, $post;
+    echo '<div class="product_custom_field">';
+    woocommerce_wp_text_input(
+        array(
+            'id' => '_custom_product_badge',
+            'placeholder' => 'Badge Text',
+            'label' => __('Custom Product Badge', 'woocommerce'),
+            'desc_tip' => 'true'
+        )
+    );
+    echo '</div>';
+}
+add_action('woocommerce_product_options_general_product_data', 'cursorbot_custom_product_badge_field');
+
+function cursorbot_display_custom_product_badge() {
+    global $product;
+    $custom_product_badge = get_post_meta($product->get_id(), '_custom_product_badge', true);
+    if ($custom_product_badge) {
+        echo '<div class="custom-product-badge shop-badge">' . $custom_product_badge . '</div>';
+    }
+}
+add_action('woocommerce_before_shop_loop_item_title', 'cursorbot_display_custom_product_badge', 9);
+
+function cursorbot_display_custom_product_badge_single() {
+    global $product;
+    $custom_product_badge = get_post_meta($product->get_id(), '_custom_product_badge', true);
+    if ($custom_product_badge) {
+        echo '<div class="custom-product-badge single-badge">' . $custom_product_badge . '</div>';
+    }
+}
+add_action('woocommerce_single_product_summary', 'cursorbot_display_custom_product_badge_single', 25);
