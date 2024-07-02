@@ -1,6 +1,6 @@
 /**
  * Plugin Name: WooCommerce Upsell Checkbox
- * Description: Adds a checkbox for upsells on the product page with enhanced styling, product card, and special offer tag.
+ * Description: Adds checkboxes for upsells on the product page with enhanced styling, product card, and special offer tag.
  * Version: 1.2
  * Author: Your Name
  */
@@ -9,37 +9,38 @@
 defined('ABSPATH') || exit;
 
 class WC_Upsell_Checkbox {
-	 private $upsell_mappings;
-	
+    private $upsell_mappings;
+
     public function __construct() {
-		
-		// Define your category and upsell product mappings
+        // Define your category and upsell product mappings
         $this->upsell_mappings = array(
-            'shopify' => '53401',
-            'wordpress-woocommerce' => '54522'
+            'shopify' => array('53401', '54523'),
+            'wordpress-woocommerce' => array('54522', '54524')
         );
-		
-        // Add the checkbox to the product page
-        add_action('woocommerce_before_add_to_cart_button', array($this, 'add_upsell_checkbox'), 10);
-        
+
+        // Add the checkboxes to the product page
+        add_action('woocommerce_before_add_to_cart_button', array($this, 'add_upsell_checkboxes'), 10);
+
         // Add inline styles
         add_action('wp_head', array($this, 'add_inline_styles'));
-        
-        // Add the upsell product to cart
-        add_filter('woocommerce_add_to_cart_validation', array($this, 'add_upsell_to_cart'), 10, 4);
-        
+
+        // Add the upsell products to cart
+        add_filter('woocommerce_add_to_cart_validation', array($this, 'add_upsells_to_cart'), 10, 4);
+
         // Add "Special Offer" tag to cart and checkout
         add_filter('woocommerce_get_item_data', array($this, 'add_special_offer_tag_to_cart'), 10, 2);
-        
+
         // Add "Special Offer" tag to order emails
         add_action('woocommerce_order_item_meta_end', array($this, 'add_special_offer_tag_to_email'), 10, 3);
     }
 
-    public function add_upsell_checkbox() {
+    public function add_upsell_checkboxes() {
         global $product;
 
         // Don't show on upsell products
-        if (in_array($product->get_id(), array_values($this->upsell_mappings))) return;
+        foreach ($this->upsell_mappings as $upsells) {
+            if (in_array($product->get_id(), $upsells)) return;
+        }
 
         // Get the product categories
         $categories = get_the_terms($product->get_id(), 'product_cat');
@@ -48,41 +49,41 @@ class WC_Upsell_Checkbox {
 
         $category_ids = wp_list_pluck($categories, 'term_id');
 
-        
+        $upsell_products = array();
 
-        $upsell_product_id = null;
-
-          foreach ($this->upsell_mappings as $category_slug => $product_id) {
+        foreach ($this->upsell_mappings as $category_slug => $product_ids) {
             $category = get_term_by('slug', $category_slug, 'product_cat');
             if ($category && in_array($category->term_id, $category_ids)) {
-                $upsell_product_id = $product_id;
-                break;
+                foreach ($product_ids as $product_id) {
+                    $upsell_product = wc_get_product($product_id);
+                    if ($upsell_product) {
+                        $upsell_products[] = $upsell_product;
+                    }
+                }
             }
         }
 
-        if (!$upsell_product_id) return;
-
-        $upsell_product = wc_get_product($upsell_product_id);
-
-        if (!$upsell_product) return;
+        if (empty($upsell_products)) return;
 
         ?>
         <div class="upsell-wrapper">
-            <div class="upsell-product-card">
-                <div class="upsell-product-image">
-                    <img src="<?php echo esc_url(get_the_post_thumbnail_url($upsell_product_id, 'thumbnail')); ?>" alt="<?php echo esc_attr($upsell_product->get_name()); ?>">
+            <?php foreach ($upsell_products as $upsell_product): ?>
+                <div class="upsell-product-card">
+                    <div class="upsell-product-image">
+                        <img src="<?php echo esc_url(get_the_post_thumbnail_url($upsell_product->get_id(), 'thumbnail')); ?>" alt="<?php echo esc_attr($upsell_product->get_name()); ?>">
+                    </div>
+                    <div class="upsell-product-info">
+                        <h3 class="upsell-product-title"><?php echo esc_html($upsell_product->get_name()); ?></h3>
+                        <p class="upsell-product-price"><?php echo $upsell_product->get_price_html(); ?></p>
+                    </div>
                 </div>
-                <div class="upsell-product-info">
-                    <h3 class="upsell-product-title"><?php echo esc_html($upsell_product->get_name()); ?></h3>
-                    <p class="upsell-product-price"><?php echo $upsell_product->get_price_html(); ?></p>
+                <div class="upsell-checkbox-wrapper">
+                    <label for="upsell-checkbox-<?php echo esc_attr($upsell_product->get_id()); ?>" class="upsell-label">
+                        <input type="checkbox" id="upsell-checkbox-<?php echo esc_attr($upsell_product->get_id()); ?>" name="upsell-checkbox[]" value="<?php echo esc_attr($upsell_product->get_id()); ?>">
+                        <span class="upsell-text">Add this and Save 50%</span>
+                    </label>
                 </div>
-            </div>
-            <div class="upsell-checkbox-wrapper">
-                <label for="upsell-checkbox" class="upsell-label">
-                    <input type="checkbox" id="upsell-checkbox" name="upsell-checkbox" value="<?php echo esc_attr($upsell_product_id); ?>">
-                    <span class="upsell-text">Add this and Save 50%</span>
-                </label>
-            </div>
+            <?php endforeach; ?>
         </div>
         <?php
     }
@@ -126,13 +127,14 @@ class WC_Upsell_Checkbox {
             }
             .upsell-checkbox-wrapper {
                 margin-top: 10px;
+                margin-bottom: 10px;
             }
             .upsell-label {
                 display: flex;
                 align-items: center;
                 cursor: pointer;
             }
-            #upsell-checkbox {
+            [id^=upsell-checkbox] {
                 margin-right: 10px;
             }
             .upsell-text {
@@ -162,33 +164,40 @@ class WC_Upsell_Checkbox {
         <?php
     }
 
-    public function add_upsell_to_cart($passed, $product_id, $quantity, $variation_id = 0) {
+    public function add_upsells_to_cart($passed, $product_id, $quantity, $variation_id = 0) {
         if (!isset($_POST['upsell-checkbox'])) {
             return $passed;
         }
 
-        $upsell_product_id = sanitize_text_field($_POST['upsell-checkbox']);
+        $upsell_product_ids = array_map('sanitize_text_field', $_POST['upsell-checkbox']);
 
-        // Add the upsell product to the cart
-        WC()->cart->add_to_cart($upsell_product_id);
+        foreach ($upsell_product_ids as $upsell_product_id) {
+            WC()->cart->add_to_cart($upsell_product_id);
+        }
 
         return $passed;
     }
 
     public function add_special_offer_tag_to_cart($item_data, $cart_item) {
-        if (in_array($cart_item['product_id'], array_values($this->upsell_mappings))) {
-            $item_data[] = array(
-                'key' => 'Special Offer',
-                'value' => '<span class="special-offer-tag">Special Offer</span>'
-            );
+        foreach ($this->upsell_mappings as $upsells) {
+            if (in_array($cart_item['product_id'], $upsells)) {
+                $item_data[] = array(
+                    'key' => 'Special Offer',
+                    'value' => '<span class="special-offer-tag">Special Offer</span>'
+                );
+                break;
+            }
         }
         return $item_data;
     }
 
     public function add_special_offer_tag_to_email($item_id, $item, $order) {
         $product_id = $item->get_product_id();
-         if (in_array($product_id, array_values($this->upsell_mappings))) {
-            echo '<br><span class="special-offer-tag">Special Offer</span>';
+        foreach ($this->upsell_mappings as $upsells) {
+            if (in_array($product_id, $upsells)) {
+                echo '<br><span class="special-offer-tag">Special Offer</span>';
+                break;
+            }
         }
     }
 }
