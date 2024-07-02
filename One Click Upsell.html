@@ -1,0 +1,196 @@
+/**
+ * Plugin Name: WooCommerce Upsell Checkbox
+ * Description: Adds a checkbox for upsells on the product page with enhanced styling, product card, and special offer tag.
+ * Version: 1.2
+ * Author: Your Name
+ */
+
+// Don't allow direct access to the file
+defined('ABSPATH') || exit;
+
+class WC_Upsell_Checkbox {
+	 private $upsell_mappings;
+	
+    public function __construct() {
+		
+		// Define your category and upsell product mappings
+        $this->upsell_mappings = array(
+            'shopify' => '53401',
+            'wordpress-woocommerce' => '54522'
+        );
+		
+        // Add the checkbox to the product page
+        add_action('woocommerce_before_add_to_cart_button', array($this, 'add_upsell_checkbox'), 10);
+        
+        // Add inline styles
+        add_action('wp_head', array($this, 'add_inline_styles'));
+        
+        // Add the upsell product to cart
+        add_filter('woocommerce_add_to_cart_validation', array($this, 'add_upsell_to_cart'), 10, 4);
+        
+        // Add "Special Offer" tag to cart and checkout
+        add_filter('woocommerce_get_item_data', array($this, 'add_special_offer_tag_to_cart'), 10, 2);
+        
+        // Add "Special Offer" tag to order emails
+        add_action('woocommerce_order_item_meta_end', array($this, 'add_special_offer_tag_to_email'), 10, 3);
+    }
+
+    public function add_upsell_checkbox() {
+        global $product;
+
+        // Don't show on upsell products
+        if (in_array($product->get_id(), array_values($this->upsell_mappings))) return;
+
+        // Get the product categories
+        $categories = get_the_terms($product->get_id(), 'product_cat');
+
+        if (!$categories) return;
+
+        $category_ids = wp_list_pluck($categories, 'term_id');
+
+        
+
+        $upsell_product_id = null;
+
+          foreach ($this->upsell_mappings as $category_slug => $product_id) {
+            $category = get_term_by('slug', $category_slug, 'product_cat');
+            if ($category && in_array($category->term_id, $category_ids)) {
+                $upsell_product_id = $product_id;
+                break;
+            }
+        }
+
+        if (!$upsell_product_id) return;
+
+        $upsell_product = wc_get_product($upsell_product_id);
+
+        if (!$upsell_product) return;
+
+        ?>
+        <div class="upsell-wrapper">
+            <div class="upsell-product-card">
+                <div class="upsell-product-image">
+                    <img src="<?php echo esc_url(get_the_post_thumbnail_url($upsell_product_id, 'thumbnail')); ?>" alt="<?php echo esc_attr($upsell_product->get_name()); ?>">
+                </div>
+                <div class="upsell-product-info">
+                    <h3 class="upsell-product-title"><?php echo esc_html($upsell_product->get_name()); ?></h3>
+                    <p class="upsell-product-price"><?php echo $upsell_product->get_price_html(); ?></p>
+                </div>
+            </div>
+            <div class="upsell-checkbox-wrapper">
+                <label for="upsell-checkbox" class="upsell-label">
+                    <input type="checkbox" id="upsell-checkbox" name="upsell-checkbox" value="<?php echo esc_attr($upsell_product_id); ?>">
+                    <span class="upsell-text">Add this and Save 50%</span>
+                </label>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function add_inline_styles() {
+        ?>
+        <style>
+            .upsell-wrapper {
+                margin: 20px 0;
+                padding: 15px;
+                border: 1px solid #e0e0e0;
+                border-radius: 5px;
+                background-color: #f9f9f9;
+            }
+            .upsell-product-card {
+                display: flex;
+                align-items: center;
+                margin-bottom: 15px;
+            }
+            .upsell-product-image {
+                flex: 0 0 80px;
+                margin-right: 15px;
+            }
+            .upsell-product-image img {
+                max-width: 100%;
+                height: auto;
+                border-radius: 3px;
+            }
+            .upsell-product-info {
+                flex: 1;
+            }
+            .upsell-product-title {
+                margin: 0 0 5px;
+                font-size: 16px;
+                font-weight: bold;
+            }
+            .upsell-product-price {
+                margin: 0;
+                color: #4CAF50;
+                font-weight: bold;
+            }
+            .upsell-checkbox-wrapper {
+                margin-top: 10px;
+            }
+            .upsell-label {
+                display: flex;
+                align-items: center;
+                cursor: pointer;
+            }
+            #upsell-checkbox {
+                margin-right: 10px;
+            }
+            .upsell-text {
+                font-weight: bold;
+                color: #4CAF50;
+            }
+            .special-offer-tag {
+                display: inline-block;
+                background-color: #4CAF50;
+                color: white;
+                padding: 2px 5px;
+                font-size: 12px;
+                border-radius: 3px;
+                margin-left: 5px;
+            }
+            @media (max-width: 768px) {
+                .upsell-product-card {
+                    flex-direction: column;
+                    align-items: flex-start;
+                }
+                .upsell-product-image {
+                    margin-right: 0;
+                    margin-bottom: 10px;
+                }
+            }
+        </style>
+        <?php
+    }
+
+    public function add_upsell_to_cart($passed, $product_id, $quantity, $variation_id = 0) {
+        if (!isset($_POST['upsell-checkbox'])) {
+            return $passed;
+        }
+
+        $upsell_product_id = sanitize_text_field($_POST['upsell-checkbox']);
+
+        // Add the upsell product to the cart
+        WC()->cart->add_to_cart($upsell_product_id);
+
+        return $passed;
+    }
+
+    public function add_special_offer_tag_to_cart($item_data, $cart_item) {
+        if (in_array($cart_item['product_id'], array_values($this->upsell_mappings))) {
+            $item_data[] = array(
+                'key' => 'Special Offer',
+                'value' => '<span class="special-offer-tag">Special Offer</span>'
+            );
+        }
+        return $item_data;
+    }
+
+    public function add_special_offer_tag_to_email($item_id, $item, $order) {
+        $product_id = $item->get_product_id();
+         if (in_array($product_id, array_values($this->upsell_mappings))) {
+            echo '<br><span class="special-offer-tag">Special Offer</span>';
+        }
+    }
+}
+
+new WC_Upsell_Checkbox();
