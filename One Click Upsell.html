@@ -15,12 +15,12 @@ class WC_Upsell_Checkbox {
         // Define your category and upsell product mappings
         $this->upsell_mappings = array(
             'shopify' => array(
-                array('product_id' => '54291', 'text' => 'Our Top Features – Shopify'),
-                array('product_id' => '54513', 'text' => 'Get this for only $10 more!')
+                array('product_id' => '54291', 'text' => 'Our Top Features – Shopify', 'tag' => 'Exclusive Shopify Deal'),
+                array('product_id' => '54513', 'text' => 'Get this for only $10 more!', 'tag' => 'Special Price')
             ),
             'wordpress-woocommerce' => array(
-                array('product_id' => '54522', 'text' => 'Special deal: Add this for half price!'),
-                array('product_id' => '54524', 'text' => 'Limited time offer: Add this now!')
+                array('product_id' => '54522', 'text' => 'Special deal: Add this for half price!', 'tag' => 'Half Price'),
+                array('product_id' => '54524', 'text' => 'Limited time offer: Add this now!', 'tag' => 'Limited Time Offer')
             )
         );
 
@@ -138,7 +138,7 @@ class WC_Upsell_Checkbox {
             }
             .upsell-checkbox-wrapper {
                 margin-top: 10px;
-				margin-bottom: 10px;
+                margin-bottom: 10px;
             }
             .upsell-label {
                 display: flex;
@@ -147,7 +147,6 @@ class WC_Upsell_Checkbox {
             }
             [id^=upsell-checkbox] {
                 margin-right: 10px;
-				
             }
             .upsell-text {
                 font-weight: bold;
@@ -165,16 +164,16 @@ class WC_Upsell_Checkbox {
             @media (max-width: 768px) {
                 .upsell-product-card {
                     flex-direction: row;
-					align-items: center;
-					display:flex;
-					gap: 10px;
+                    align-items: center;
+                    display: flex;
+                    gap: 10px;
                 }
-				.upsell-product-title {
-				font-size: 14px;
-				}
-				.upsell-product-price {
-				font-size: 14px;
-				}
+                .upsell-product-title {
+                    font-size: 14px;
+                }
+                .upsell-product-price {
+                    font-size: 14px;
+                }
                 .upsell-product-image {
                     margin-right: 0;
                 }
@@ -203,7 +202,7 @@ class WC_Upsell_Checkbox {
                 if ($cart_item['product_id'] == $upsell['product_id']) {
                     $item_data[] = array(
                         'key' => 'Special Offer',
-                        'value' => '<span class="special-offer-tag">Special Offer</span>'
+                        'value' => '<span class="special-offer-tag">' . esc_html($upsell['tag']) . '</span>'
                     );
                     break 2;
                 }
@@ -217,7 +216,7 @@ class WC_Upsell_Checkbox {
         foreach ($this->upsell_mappings as $upsells) {
             foreach ($upsells as $upsell) {
                 if ($product_id == $upsell['product_id']) {
-                    echo '<br><span class="special-offer-tag">Special Offer</span>';
+                    echo '<br><span class="special-offer-tag">' . esc_html($upsell['tag']) . '</span>';
                     break 2;
                 }
             }
