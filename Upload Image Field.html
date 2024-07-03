@@ -2,15 +2,38 @@
 add_action( 'woocommerce_before_add_to_cart_button', 'display_additional_product_fields', 9 );
 function display_additional_product_fields(){
     global $product;
-    $categories = array('category-slug-1', 'category-slug-2'); // Replace with your category slugs
+    $categories = array('baby-care', 'category-slug-2'); // Replace with your category slugs
 
     if( has_term( $categories, 'product_cat', $product->get_id() ) ) {
         ?>
         <p class="form-row validate-required" id="image" >
             <label for="file_field"><?php echo __("Upload Image") . ': '; ?>
-                <input type='file' name='image' accept='image/*'>
+                <input type='file' name='image' id='image-upload' accept='image/*'>
             </label>
         </p>
+        <p id="image-preview-wrapper" style="display:none;">
+            <img id="image-preview" src="#" alt="<?php echo __("Image Preview"); ?>" style="max-width:100%; height:auto;">
+        </p>
+        <script type="text/javascript">
+            jQuery(document).ready(function($){
+                $('#image-upload').change(function(){
+                    readURL(this);
+                });
+
+                function readURL(input) {
+                    if (input.files && input.files[0]) {
+                        var reader = new FileReader();
+                        
+                        reader.onload = function (e) {
+                            $('#image-preview').attr('src', e.target.result);
+                            $('#image-preview-wrapper').show();
+                        }
+                        
+                        reader.readAsDataURL(input.files[0]);
+                    }
+                }
+            });
+        </script>
         <?php
     }
 }
