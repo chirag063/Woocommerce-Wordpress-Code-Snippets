@@ -1,0 +1,583 @@
+if(!class_exists('cds_partial_COD')) {
+    class cds_partial_COD {
+        public $rules;
+
+        function __construct() {
+            add_action('init', array($this, 'sb_risk_free_init_language_domain'));
+            add_filter('plugin_action_links_' . plugin_basename(__FILE__), array($this, 'sb_risk_free_plugin_action_links'));
+            add_action('admin_menu', array($this, 'sb_risk_free_plugin_menu'));
+            add_action('admin_enqueue_scripts', array($this, 'sb_risk_free_plugin_scripts'));
+            
+            // Main filter functionality
+            add_filter('woocommerce_available_payment_gateways', 'sb_available_payment_gateways_check', 99);
+            add_action('woocommerce_review_order_before_payment', 'sb_review_order_before_pay');
+            add_filter('gettext', 'sb_cod_wc_renaming_checkout_total', 20, 3);
+            add_action('woocommerce_cart_calculate_fees', 'sb_woo_add_cart_fee');
+            add_filter('woocommerce_form_field_hidden', 'sb_cod_create_checkout_hidden_field_type', 5, 4);
+            add_filter('woocommerce_checkout_fields', 'sb_cod_custom_billing_fields');
+        }
+
+        function sb_risk_free_plugin_scripts() {
+            wp_enqueue_script("jquery");
+            wp_enqueue_script('wc-enhanced-select');
+            wp_enqueue_style('woocommerce_admin_styles');
+        }
+
+        function sb_risk_free_init_language_domain() {
+            // load_plugin_textdomain('cds_partial_COD', false, HIT_ADS_NET_DIR_PATH . '/wpml');
+        }
+
+        function sb_risk_free_plugin_action_links($links) {
+            $plugin_links = array(
+                '<a href="' . wp_nonce_url(admin_url('admin.php?page=cds_partial_COD')) . '" style="color:blue;">' . __('Setup', 'cds_partial_COD') . '</a>',
+                '<a href="#" style="color:blue;">' . __('Support', 'cds_partial_COD') . '</a>',
+            );
+            return array_merge($plugin_links, $links);
+        }
+
+        function sb_risk_free_plugin_menu() {
+            add_submenu_page('woocommerce', __('Partial COD', 'cds_partial_COD'), __('Partial COD', 'cds_partial_COD'), 'manage_woocommerce', 'cds_partial_COD', array($this, 'sb_product_risk_free_settings_page'), 'dashicons-money', 51);
+        }
+
+        function sb_product_risk_free_settings_page() {
+            $tab = (!empty($_GET['subtab'])) ? esc_attr($_GET['subtab']) : 'general';
+            echo '<br/><hr />
+            <center>
+                <h1>' . __('Partial Cash On Delivery', 'cds_partial_COD') . '</h1>
+            </center>
+            <hr>';
+            echo '<div class="wrap"><hr class="wp-header-end">';
+            $this->sb_tab_content_fetch($tab);
+            switch ($tab) {
+                case "general":
+                    echo '<div class="table-box table-box-main" id="available_offers_section" style="margin-top: 0px; border: 1px solid #ccc;border-top: unset !important;padding: 5px;">';
+                    $this->sb_cod_settings_page();
+                    echo '</div>';
+                    break;
+                case "advanced":
+                    echo '<div class="table-box table-box-main" id="available_offers_section" style="margin-top: 0px; border: 1px solid #ccc;border-top: unset !important;padding: 5px;">';
+                    $this->sb_cod_advanced_settings_page();
+                    echo '</div>';
+                    break;
+            }
+            echo '</div>';
+        }
+
+        function sb_tab_content_fetch($current = 'general') {
+            $tabs = array(
+                'general' => __("<span class='dashicons dashicons-admin-settings' style='font-size: 18px;vertical-align: middle;'></span> General", 'cds_partial_COD'),
+                'advanced' => __("<span class='dashicons dashicons-admin-generic' style='font-size: 18px;vertical-align: middle;'></span> Advanced", 'cds_partial_COD')
+            );
+            $html = '<h2 class="nav-tab-wrapper">';
+            foreach ($tabs as $tab => $name) {
+                $class = ($tab == $current) ? 'nav-tab-active' : '';
+                $style = ($tab == $current) ? 'border-bottom: 1px solid transparent !important;' : '';
+                $html .= '<a style="text-decoration:none !important;' . $style . '" class="nav-tab ' . $class . '" href="?page=cds_partial_COD&subtab=' . $tab . '">' . $name . '</a>';
+            }
+            $html .= '</h2>';
+            echo $html;
+        }
+
+        // Include the content of sb_cod_settings_page.php
+        function sb_cod_settings_page() {
+            $wc_main_settings = array();
+            if(isset($_POST['sb_cod_save_button'])) {
+                if (!isset($_POST['sb_update_settings'])) die("<br><br>Hmm .. looks like you didn't send any credentials.. No CSRF for you! ");
+                if (!wp_verify_nonce($_POST['sb_update_settings'],'sb_update_settings')) die("<br><br>Hmm .. looks like you didn't send any credentials.. No CSRF for you! ");
+
+                $wc_main_settings['sb_cod_enable_disable'] = isset($_POST['sb_cod_enable_disable']) ? 'yes' : 'no';
+                $rule = array();
+                $rule_data = $_POST['rules_name'];
+
+                if(!empty($rule_data)) {
+                    $i = 1;
+                    foreach ($rule_data as $key => $value) {
+                        $rule_id = $_POST['rules_id'][$key];
+                        
+                        if(!empty($_POST['rules_name'][$key])) {
+                            $rule_name = empty($_POST['rules_name'][$key]) ? 'New Rule' : sanitize_text_field($_POST['rules_name'][$key]);
+                            $rules_advance1 = empty($_POST['rules_advance1'][$key]) ? '' : sanitize_text_field($_POST['rules_advance1'][$key]); 
+                            $rules_advance2 = empty($_POST['rules_advance2'][$key]) ? '' : sanitize_text_field($_POST['rules_advance2'][$key]); 
+                            $rules_fee = empty($_POST['rules_fee'][$key]) ? '' : sanitize_text_field($_POST['rules_fee'][$key]); 
+                            $rules_enabled = isset($_POST['rules_enabled'][$key]) ? true : false; 
+                            $rule[$i] = array(
+                                'id' => $rule_id,
+                                'name' => $rule_name,
+                                'advance1' => $rules_advance1,
+                                'advance2' => $rules_advance2,
+                                'fee' => $rules_fee,
+                                'enabled' => $rules_enabled,
+                            );
+                        }
+                        $i++;
+                    }
+                }
+                $wc_main_settings['rules'] = $rule;
+                update_option('sb_cod_advance_general_sett', $wc_main_settings);
+            }
+            $get_saved_data = get_option('sb_cod_advance_general_sett');
+            $this->rules = isset($get_saved_data['rules']) ? $get_saved_data['rules'] : '';
+            
+            // Display the settings form
+            ?>
+            <div style="width:100%;">
+                <form method="post">
+                    <h3><?php _e('Configuration for Show / Hide Payment Method:', ''); ?></h3><br/>
+                    <table style="width:100%;font-size: 13px;">
+                        <tr valign="top">
+                            <td style="width:450px;font-weight:700;">
+                                <label for="sb_cod_enable_disable"><?php _e('Enable / Disable Partial COD for WooCommerce', ''); ?></label>
+                            </td>
+                            <td scope="row" class="titledesc" style="display: block;margin-bottom: 20px;margin-top: 3px;">
+                                <fieldset style="padding:3px;">
+                                    <input class="input-text regular-input " type="checkbox" name="sb_cod_enable_disable" id="sb_cod_enable_disable" style="" value="yes" <?php echo (isset($get_saved_data['sb_cod_enable_disable']) && $get_saved_data['sb_cod_enable_disable'] !='no') ? 'checked' : '' ?> placeholder=""> <?php _e('Enable!', ''); ?> 
+                                </fieldset>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="text-align: left;padding-left: 10px;" colspan="2">
+                                <?php $this->sb_cod_payment_option(); ?>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="text-align: left;padding-left: 10px;" colspan="2">
+                                <input name="sb_update_settings" type="hidden" value="<?php echo wp_create_nonce('sb_update_settings'); ?>" />
+                                <br/><button type='submit' name="sb_cod_save_button" class="button button-primary"><?php _e('Save and Go Live !', 'hit-tech-market-product-add'); ?></button>
+                            </td>
+                        </tr>
+                    </table>
+                </form>
+            </div>
+            <?php
+        }
+
+        // Include the content of sb_cod_advanced_settings_page.php
+        function sb_cod_advanced_settings_page() {
+            $wc_main_settings = array();
+            if(isset($_POST['sb_cod_save_button'])) {
+                if (!isset($_POST['sb_update_settings'])) die("<br><br>Hmm .. looks like you didn't send any credentials.. No CSRF for you! ");
+                if (!wp_verify_nonce($_POST['sb_update_settings'],'sb_update_settings')) die("<br><br>Hmm .. looks like you didn't send any credentials.. No CSRF for you! ");
+
+                $wc_main_settings['sb_cod_title_text'] = isset($_POST['sb_cod_title_text']) ? sanitize_text_field($_POST['sb_cod_title_text']) : 'Cash On Delivery';
+                $wc_main_settings['sb_cod_title_textarea'] = isset($_POST['sb_cod_title_textarea']) ? sanitize_text_field($_POST['sb_cod_title_textarea']) : 'Pay with cash upon delivery.';
+                $wc_main_settings['sb_cod_title_text_total'] = isset($_POST['sb_cod_title_text_total']) ? sanitize_text_field($_POST['sb_cod_title_text_total']) : 'Total';
+                $wc_main_settings['sb_cod_title_text_review'] = isset($_POST['sb_cod_title_text_review']) ? sanitize_text_field($_POST['sb_cod_title_text_review']) : 'Your Total Order Amount: {order_total} Remaining Amount to Pay in COD: {cod_eligible}';
+                
+                update_option('sb_cod_advance_general_sett_customize', $wc_main_settings);
+            }
+            $plugin_settings_data = get_option('sb_cod_advance_general_sett_customize');
+            ?>
+            <div style="width:100%;">
+                <form method="post">
+                    <h3><?php _e('Customization for COD Payment Method:', ''); ?></h3><br/>
+                    <table style="width:80%;font-size: 13px;">
+                        <tr valign="top">
+                            <td style="width:20%;font-weight:700;padding-left:5px;">
+                                <label for="sb_cod_title_text"><?php _e('Title', ''); ?></label>
+                            </td>
+                            <td scope="row" class="titledesc" style="display: block;margin-bottom: 20px;margin-top: 3px;">
+                                <fieldset style="padding:3px;">
+                                    <input class="input-text regular-input" size="60" type="text" name="sb_cod_title_text" id="sb_cod_title_text" style="padding:5px;" value="<?php echo (isset($plugin_settings_data['sb_cod_title_text'])) ? $plugin_settings_data['sb_cod_title_text'] : 'Cash On Delivery' ?>" placeholder=""> 
+                                </fieldset>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="width:20%;font-weight:700;padding-left:5px;">
+                                <label for="sb_cod_title_textarea"><?php _e('Description', ''); ?></label>
+                            </td>
+                            <td scope="row" class="titledesc" style="display: block;margin-bottom: 20px;margin-top: 3px;">
+                                <fieldset style="padding:3px;">
+                                    <textarea name="sb_cod_title_textarea" cols="100" id="sb_cod_title_textarea" style="padding:5px;"><?php echo (isset($plugin_settings_data['sb_cod_title_textarea'])) ? $plugin_settings_data['sb_cod_title_textarea'] : 'Pay with cash upon delivery.' ?></textarea>
+                                </fieldset>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="width:20%;font-weight:700;padding-left:5px;">
+                                <label for="sb_cod_title_text_total"><?php _e('Customize Text - Total', ''); ?></label>
+                            </td>
+                            <td scope="row" class="titledesc" style="display: block;margin-bottom: 20px;margin-top: 3px;">
+                                <fieldset style="padding:3px;">
+                                    <input class="input-text regular-input" size="60" type="text" name="sb_cod_title_text_total" id="sb_cod_title_text_total" style="padding:5px;" value="<?php echo (isset($plugin_settings_data['sb_cod_title_text_total'])) ? $plugin_settings_data['sb_cod_title_text_total'] : 'Total' ?>" placeholder=""> 
+                                </fieldset>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="width:20%;font-weight:700;padding-left:5px;">
+                                <label for="sb_cod_title_text_review"><?php _e('Customize Text - Order Review', ''); ?></label>
+                            </td>
+                            <td scope="row" class="titledesc" style="display: block;margin-bottom: 20px;margin-top: 3px;">
+                                <fieldset style="padding:3px;">
+                                    <input class="input-text regular-input" size="100" type="text" name="sb_cod_title_text_review" id="sb_cod_title_text_review" style="padding:5px;" value="<?php echo (isset($plugin_settings_data['sb_cod_title_text_review'])) ? $plugin_settings_data['sb_cod_title_text_review'] : 'Your Total Order Amount: {order_total} Remaining Amount to Pay in COD: {cod_eligible}' ?>" placeholder=""> 
+                                </fieldset>
+                                <small><strong>{order_total}</strong> - Short Code to show Order total.</small>
+                                <small><strong>{cod_eligible}</strong> - Short Code to show Eligible COD Amount.</small>
+                            </td>
+                        </tr>
+                        <tr valign="top">
+                            <td style="text-align: left;padding-left: 10px;" colspan="2">
+                                <input name="sb_update_settings" type="hidden" value="<?php echo wp_create_nonce('sb_update_settings'); ?>" />
+                                <button type='submit' name="sb_cod_save_button" class="button button-primary"><?php _e('Save and Go Live !', 'hit-tech-market-product-add'); ?></button>
+                            </td>
+                        </tr>
+                    </table>
+                </form>
+            </div>
+            <?php
+        }
+
+        // Include the content of sb_cod_payment_option.php
+        function sb_cod_payment_option() {
+            ?>
+            <strong><?php _e('Configuration Rules Table', ''); ?></strong><br><br>
+            <style type="text/css">
+                .sb_boxes td, .sb_services td {
+                    vertical-align: middle;
+                    padding: 4px 7px;
+                }
+                .sb_services th, .sb_boxes th {
+                    padding: 9px 7px;
+                }
+                .sb_boxes td input {
+                    margin-right: 4px;
+                }
+                .sb_boxes .check-column {
+                    vertical-align: middle;
+                    text-align: left;
+                    padding: 0 7px;
+                }
+                .sb_services th.sort {
+                    width: 16px;
+                    padding: 0 16px;
+                }
+                .sb_services td.sort {
+                    cursor: move;
+                    width: 16px;
+                    padding: 0 16px;
+                    cursor: move;
+                    background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAHUlEQVQYV2O8f//+fwY8gJGgAny6QXKETRgEVgAAXxAVsa5Xr3QAAAAASUVORK5CYII=) no-repeat center;
+                }
+            </style>
+            <?php
+            $sb_fetch_roles = wp_roles();
+            $pack_type = array('all' => 'ALL');
+            $sb_fetch_countrylist = array('all' => 'ALL');
+            $sb_fetch_advance_type = array('per' => 'Percentage', 'money' => 'Amount');
+            $countries_obj = new WC_Countries();
+            $countries = $countries_obj->__get('countries');
+            if(isset($sb_fetch_roles->roles)) {
+                foreach($sb_fetch_roles->roles as $key => $role) {
+                    $pack_type[$key] = $role['name'];
+                }
+            }
+            if(!empty($countries)) {
+                foreach($countries as $key => $value) {
+                    $sb_fetch_countrylist[$key] = $value;
+                }
+            }
+            $option_string1 = '';
+            foreach ($pack_type as $k => $v) {
+                $selected = ($k == 'YP') ? 'selected="selected"' : '';
+                $option_string1 .= '<option value="'.$k.'"'.$selected.'>'.$v.'</option>';
+            }
+            $option_string2 = '';
+            foreach ($sb_fetch_countrylist as $k => $v) {
+                $selected = ($k == 'YP') ? 'selected="selected"' : '';
+                $option_string2 .= '<option value="'.$k.'"'.$selected.'>'.$v.'</option>';
+            }
+            $option_string3 = '';
+            foreach ($sb_fetch_advance_type as $k => $v) {
+                $selected = ($k == 'YP') ? 'selected="selected"' : '';
+                $option_string3 .= '<option value="'.$k.'"'.$selected.'>'.$v.'</option>';
+            }
+            ?>
+            <table class="sb_boxes widefat">
+                <thead>
+                    <tr style="text-align:center;">
+                        <th class="check-column"><input type="checkbox" /></th>
+                        <th><?php _e('Name', ''); ?><br/><small style="color:green;"> ( Free )</small></th>
+                        <th><?php _e('Advance', ''); ?><br/><small style="color:green;"> ( Free )</small></th>
+                        <th><?php _e('Advance Type', ''); ?><br/><small style="color:green;"> ( Free )</small></th>
+                        <th><?php _e('Extra Charges', ''); ?><br/><small style="color:green;"> ( Free )</small></th>
+                        <th><?php _e('Enabled', ''); ?><br/><small style="color:green;"> ( Free )</small></th>
+                    </tr>
+                </thead>
+                <tfoot>
+                    <tr style="text-align:center;">
+                        <th class="check-column"><input type="checkbox" /></th>
+                        <th><?php _e('Name', ''); ?></th>
+                        <th><?php _e('Advance', ''); ?></th>
+                        <th><?php _e('Advance Type', ''); ?></th>
+                        <th><?php _e('Extra Charges', ''); ?></th>
+                        <th><?php _e('Enabled', ''); ?></th>
+                    </tr>
+                    <tr>
+                        <th colspan="3">
+                            <a href="#" class="plus insert button button-secondary" title="Add New Rule" style="vertical-align: middle;"><span class="dashicons dashicons-edit" style="vertical-align: middle; font-size: 17px;"></span></a>
+                            <a href="#" class="minus remove button button-secondary" title="Remove Selected Rule(s)"><span class="dashicons dashicons-trash" style="vertical-align: middle; font-size: 17px;"></span></a>
+                        </th>
+                        <th colspan="10">
+                            <small class="description" style="visibility:hidden"><?php _e('Click <span class="dashicons dashicons-edit" style="vertical-align: middle; font-size: 14px;"></span> Button to Add New Rule and <span class="dashicons dashicons-trash" style="vertical-align: middle; font-size: 14px;"></span> Button to remove the Selected Rule.', ''); ?></small>
+                        </th>
+                    </tr>
+                </tfoot>
+                <tbody id="rates">
+                    <?php
+                    if ($this->rules) {
+                        foreach ($this->rules as $key => $rule) {
+                            ?>
+                            <tr>
+                                <td class="check-column"><input type="checkbox" /></td>
+                                <input type="hidden" size="1" name="rules_id[<?php echo $key; ?>]" value="<?php echo esc_attr($rule['id']); ?>" />
+                                <td><input type="text" size="25" name="rules_name[<?php echo $key; ?>]" value="<?php echo esc_attr($rule['name']); ?>" /></td>
+                                <td><input type="number" step="any" style="width:100%;" name="rules_advance1[<?php echo $key; ?>]" value="<?php echo esc_attr($rule['advance1']); ?>" /></td>
+                                <td>
+                                    <select name="rules_advance2[<?php echo $key; ?>]">
+                                        <?php foreach ($sb_fetch_advance_type as $k => $v) { ?>
+                                            <option value="<?php echo $k; ?>" <?php if ($k == (isset($rule['advance2']) ? $rule['advance2'] : '')) : ?> selected="selected"<?php endif; ?>><?php echo $v; ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </td>
+                                <td><input type="number" step="any" style="width:100%;" name="rules_fee[<?php echo $key; ?>]" value="<?php echo esc_attr($rule['fee']); ?>" /></td>
+                                
+                                <td><input type="checkbox" name="rules_enabled[<?php echo $key; ?>]" <?php checked($rule['enabled'], true); ?> /></td>
+                            </tr>
+                            <?php
+                        }
+                    } else {
+                        echo "<tr id='sb_no_box_state'><td colspan='13' style='padding: 15px;background: #f1f1f1;color:black;'></td></tr>";
+                    }
+                    ?>
+                </tbody>
+            </table>
+            <script type="text/javascript">
+                jQuery(window).load(function(){
+                    var pack_type_options = '<?php echo $option_string1; ?>';
+                    var country_lists = '<?php echo $option_string2; ?>';
+                    var adavnce_type = '<?php echo $option_string3; ?>';
+                    jQuery('.sb_boxes .insert').click( function() {
+                        var $tbody = jQuery('.sb_boxes').find('tbody');
+                        var size = $tbody.find('tr').size();
+                        var size = size+1;
+                        jQuery('#sb_no_box_state').hide();
+                        var code = '<tr class="new">\
+                                <td class="check-column" style="text-align: center;"><input type="checkbox" /></td>\
+                                <input type="hidden" size="1" name="rules_id[' + size + ']" />\
+                                <td><input type="text" size="25" name="rules_name[' + size + ']" /></td>\
+                                <td><input type="number" step="any" style="width:100%;" name="rules_advance1[' + size + ']" /></td>\
+                                <td><select style="width:95%;" name="rules_advance2[' + size + ']" >' + adavnce_type + '</select></td>\
+                                <td><input type="number" step="any" style="width:100%;" name="rules_fee[' + size + ']" /></td>\
+                                <td><input type="checkbox" name="rules_enabled[' + size + ']" /></td>\
+                             </tr>';
+
+                        $tbody.append( code );
+
+                        return false;
+                    } );
+
+                    jQuery('.sb_boxes .remove').click(function() {
+                        var $tbody = jQuery('.sb_boxes').find('tbody');
+
+                        $tbody.find('.check-column input:checked').each(function() {
+                            jQuery(this).closest('tr').hide().find('input').val('');
+                        });
+
+                        return false;});
+
+                    // Ordering
+                    jQuery('.sb_services tbody').sortable({
+                        items:'tr',
+                        cursor:'move',
+                        axis:'y',
+                        handle: '.sort',
+                        scrollSensitivity:40,
+                        forcePlaceholderSize: true,
+                        helper: 'clone',
+                        opacity: 0.65,
+                        placeholder: 'wc-metabox-sortable-placeholder',
+                        start:function(event,ui){
+                            ui.item.css('background-color','#f6f6f6');
+                        },
+                        stop:function(event,ui){
+                            ui.item.removeAttr('style');
+                            sb_services_row_indexes();
+                        }
+                    });
+
+                    function sb_services_row_indexes() {
+                        jQuery('.sb_services tbody tr').each(function(index, el){
+                            jQuery('input.order', el).val( parseInt( jQuery(el).index('.sb_services tr') ) );
+                        });
+                    };
+                });
+            </script>
+            <?php
+        }
+    }
+}
+
+// Main filter functionality
+function sb_available_payment_gateways_check($gateways) {
+    global $woocommerce;
+    $output_data = sb_get_all_rules_and_data($woocommerce);
+    
+    if($output_data) {    
+        if(!empty($output_data['advance1'])) {
+            if(isset($gateways['cod'])) {
+                unset($gateways['cod']);
+            }
+            return $gateways;
+        }
+        return $gateways;
+    }
+    unset($gateways['cod']);
+    return $gateways;
+}
+
+function sb_review_order_before_pay() {
+    global $woocommerce;
+    ?>
+    <script>
+    jQuery(document).ready(function() {
+        jQuery('#sb_select_cod_payment').click(function(){
+            if(jQuery('#sb_select_cod_payment').prop('checked')) {
+                jQuery('#sb_cod_option_selector_hidden').val('1');
+            } else {
+                jQuery('#sb_cod_option_selector_hidden').val('0');
+            }
+            jQuery('body').trigger('update_checkout');    
+        });
+    }); 
+    </script>
+    <style>
+    #sb_select_cod_payment {
+        
+    }
+    </style>
+    <?php
+    $plugin_settings_data = get_option('sb_cod_advance_general_sett_customize');
+    $sb_cod_header_text = (isset($plugin_settings_data['sb_cod_title_text'])) ? $plugin_settings_data['sb_cod_title_text'] : 'Cash On Delivery';
+    $sb_cod_desc_text = (isset($plugin_settings_data['sb_cod_title_textarea'])) ? $plugin_settings_data['sb_cod_title_textarea'] : 'Pay with cash upon delivery.';
+    echo '
+    <table class="cod_shop_table sb_cod_table_bar">
+    <thead>
+        <tr>
+            <th class="product-name"><input type="checkbox" id="sb_select_cod_payment" class="sb_select_cod_payment" style="display: inline-block;
+    font: normal normal normal 14px/1 FontAwesome;
+    font-size: inherit;
+    text-rendering: auto;
+    content: \f10c;
+    margin-right: 0.5407911001em;
+    -webkit-transition: color, ease, .2s;
+    transition: color, ease, .2s"/> '.$sb_cod_header_text.'</th>
+        </tr>
+    </thead>
+    <tbody>
+    <tr class="cart_item">
+        <td class="product-name">
+            '.$sb_cod_desc_text.'
+        </td>
+    </tr>
+    </tbody>
+</table>';
+}
+
+function sb_cod_wc_renaming_checkout_total($translated_text, $untranslated_text, $domain) {
+    if(!is_admin() && is_checkout()) {
+        if($untranslated_text == 'Total') {
+            $plugin_settings_data = get_option('sb_cod_advance_general_sett_customize');
+            if($plugin_settings_data['sb_cod_title_text_total']) {
+                $translated_text = $plugin_settings_data['sb_cod_title_text_total'];
+            }
+        }
+    }
+    return $translated_text;
+}
+
+function sb_woo_add_cart_fee($cart) {
+    global $woocommerce;
+
+    if(is_checkout()) {
+        if (!$_POST || (is_admin() && !is_ajax())) {
+            return;
+        }
+        
+        if (isset($_POST['post_data'])) {
+            parse_str($_POST['post_data'], $post_data);
+        } else {
+            $post_data = $_POST; // fallback for final checkout (non-ajax)
+        }
+        
+        $output_data = sb_get_all_rules_and_data($woocommerce);
+        
+        if($output_data) {
+            if (isset($post_data['sb_cod_option_selector_hidden']) && $post_data['sb_cod_option_selector_hidden'] == '1') {
+                if(isset($output_data['advance1']) && !empty($output_data['advance1'])) {
+                    $fee = (float) apply_filters('sb_cod_addtional_advance_amount_value', $output_data['advance1'], $output_data, $woocommerce);
+                    $cart_total = $woocommerce->cart->get_subtotal() + $woocommerce->cart->get_subtotal_tax() + $woocommerce->cart->get_shipping_total() + $woocommerce->cart->get_shipping_tax();
+                    $cart_total = (float) preg_replace('/[^.\d]/', '', $cart_total);
+                    if($output_data['advance2'] == 'per') {
+                        $fee = $cart_total - ($cart_total /100)*$fee;
+                    } else {
+                        // when the user add the advance amount if it's greater then product just the same amount will be taken
+                        if($cart_total >= $fee) {
+                            $fee = $cart_total - $fee;
+                        } else {
+                            $fee = 0;
+                        }
+                    }
+                    $plugin_settings_data = get_option('sb_cod_advance_general_sett_customize');
+                    $sb_cod_header_text = (isset($plugin_settings_data['sb_cod_title_text_review'])) ? $plugin_settings_data['sb_cod_title_text_review'] : 'Your Total Order Amount: {order_total} Remaining Amount to Pay in COD: {cod_eligible}';
+                    $woo_symbol = get_woocommerce_currency_symbol();
+                    $sb_cod_header_text = str_replace('{order_total}', $woo_symbol.floatval($cart_total), $sb_cod_header_text);
+                    $sb_cod_header_text = str_replace('{cod_eligible}', $woo_symbol.$fee, $sb_cod_header_text);
+                    $sb_cod_header_text = apply_filters('sb_cod_addtional_advance_amount_text', $sb_cod_header_text, $output_data, $woocommerce);
+                
+                    $woocommerce->cart->add_fee($sb_cod_header_text, $fee*(-1));
+                }
+                if(isset($output_data['fee']) && !empty($output_data['fee'])) {
+                    $name = apply_filters('sb_cod_addtional_fee_amount_text', $output_data['name'], $output_data, $woocommerce);
+                    $fee = (float) apply_filters('sb_cod_addtional_fee_amount_value', $output_data['fee'], $output_data, $woocommerce);
+                    $woocommerce->cart->add_fee(__($name, ''), $fee);
+                }
+            }
+        }
+    }    
+}
+
+function sb_cod_create_checkout_hidden_field_type($field, $key, $args, $value) {
+    return '<input type="hidden" name="'.esc_attr($key).'" id="'.esc_attr($args['id']).'" value="'.esc_attr($args['default']).'" />';
+}
+
+function sb_cod_custom_billing_fields($fields) {
+    $value = "0";
+
+    $fields['billing']['sb_cod_option_selector_hidden'] = array(
+        'type' => 'hidden',
+        'label'     => __('Purchase Order Number', 'woocommerce'),
+        'placeholder'  => _x('Purchase Order Number', 'placeholder', 'woocommerce'),
+        'required'  => false,
+        'class'     => array('form-row-wide'),
+        'clear'     => true,
+        'default'   => $value,
+    );
+    return $fields;
+}
+
+function sb_get_all_rules_and_data($woocommerce) {
+    $get_saved_data = get_option('sb_cod_advance_general_sett');
+    $rules = isset($get_saved_data['rules']) ? $get_saved_data['rules'] : '';
+    if(!empty($rules)) {
+        foreach($rules as $key => $value) {
+            if(isset($value['enabled']) && $value['enabled'] == 'yes') {        
+                return $value;
+            }
+        }
+    }
+    return false;
+}
+
+function cds_partial_COD_func() {
+    new cds_partial_COD();
+}
+
+add_action("init", 'cds_partial_COD_func', 99);
