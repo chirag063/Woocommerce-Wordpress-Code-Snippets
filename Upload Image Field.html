@@ -1,15 +1,19 @@
-// Display additional product fields (+ jQuery code)
+// Display additional product fields for specific categories (+ jQuery code)
 add_action( 'woocommerce_before_add_to_cart_button', 'display_additional_product_fields', 9 );
 function display_additional_product_fields(){
-    ?>
-    <p class="form-row validate-required" id="image" >
-        <label for="file_field"><?php echo __("Upload Image") . ': '; ?>
-            <input type='file' name='image' accept='image/*'>
-        </label>
-    </p>
-    <?php
-}
+    global $product;
+    $categories = array('category-slug-1', 'category-slug-2'); // Replace with your category slugs
 
+    if( has_term( $categories, 'product_cat', $product->get_id() ) ) {
+        ?>
+        <p class="form-row validate-required" id="image" >
+            <label for="file_field"><?php echo __("Upload Image") . ': '; ?>
+                <input type='file' name='image' accept='image/*'>
+            </label>
+        </p>
+        <?php
+    }
+}
 
 // Add custom fields data as the cart item custom data
 add_filter( 'woocommerce_add_cart_item_data', 'add_custom_fields_data_as_custom_cart_item_data', 10, 2 );
