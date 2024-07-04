@@ -1,0 +1,149 @@
+add_action( 'admin_menu', 'register_woocommerce_payment_discounts_settings_page' );
+
+function register_woocommerce_payment_discounts_settings_page() {
+    add_submenu_page(
+        'woocommerce',
+        'Payment Gateway Discounts',
+        'Payment Discounts',
+        'manage_options',
+        'payment-discounts',
+        'woocommerce_payment_discounts_settings_page_callback'
+    );
+}
+
+function woocommerce_payment_discounts_settings_page_callback() {
+    ?>
+    <div class="wrap">
+        <h1>Payment Gateway Discounts</h1>
+        <form method="post" action="options.php">
+            <?php
+            settings_fields( 'payment_discounts_settings_group' );
+            do_settings_sections( 'payment-discounts' );
+            submit_button();
+            ?>
+        </form>
+    </div>
+    <?php
+}
+add_action( 'admin_init', 'register_payment_discounts_settings' );
+
+function register_payment_discounts_settings() {
+    register_setting( 'payment_discounts_settings_group', 'payment_discounts_settings' );
+
+    add_settings_section(
+        'payment_discounts_settings_section',
+        'Configure Discounts for Payment Gateways',
+        null,
+        'payment-discounts'
+    );
+
+    $gateways = WC()->payment_gateways->get_available_payment_gateways();
+
+    foreach ( $gateways as $gateway_id => $gateway ) {
+        add_settings_field(
+            'discount_' . $gateway_id,
+            $gateway->get_title(),
+            'payment_discount_field_callback',
+            'payment-discounts',
+            'payment_discounts_settings_section',
+            array( 'gateway_id' => $gateway_id )
+        );
+    }
+
+    // Add COD fees section
+    add_settings_section(
+        'cod_fees_settings_section',
+        'Add COD Fees',
+        null,
+        'payment-discounts'
+    );
+
+    add_settings_field(
+        'cod_fee',
+        'COD Fee',
+        'cod_fee_field_callback',
+        'payment-discounts',
+        'cod_fees_settings_section'
+    );
+}
+
+function payment_discount_field_callback( $args ) {
+    $options = get_option( 'payment_discounts_settings' );
+    $gateway_id = $args['gateway_id'];
+    $value = isset( $options[ 'discount_' . $gateway_id ] ) ? $options[ 'discount_' . $gateway_id ] : '';
+    ?>
+    <input type="number" name="payment_discounts_settings[discount_<?php echo esc_attr( $gateway_id ); ?>]" value="<?php echo esc_attr( $value ); ?>" /> %
+    <?php
+}
+
+function cod_fee_field_callback() {
+    $options = get_option( 'payment_discounts_settings' );
+    $cod_fee = isset( $options['cod_fee'] ) ? $options['cod_fee'] : '';
+    ?>
+    <input type="number" name="payment_discounts_settings[cod_fee]" value="<?php echo esc_attr( $cod_fee ); ?>" /> <?php _e( 'Currency', 'woocommerce' ); ?>
+    <?php
+}
+add_filter( 'woocommerce_gateway_title', 'add_discount_amount_to_gateway_title', 10, 2 );
+function add_discount_amount_to_gateway_title( $title, $gateway_id ) {
+    $options = get_option( 'payment_discounts_settings' );
+    $discount_key = 'discount_' . $gateway_id;
+
+    if ( isset( $options[ $discount_key ] ) && !empty( $options[ $discount_key ] ) ) {
+        $discount_amount = $options[ $discount_key ];
+        $title .= " <span style='color: green;'>(-$discount_amount% off)</span>";
+    }
+
+    return $title;
+}
+
+add_action( 'woocommerce_cart_calculate_fees', 'apply_discount_based_on_payment_gateway', 10, 1 );
+function apply_discount_based_on_payment_gateway( $cart ) {
+    if ( is_admin() && ! defined( 'DOING_AJAX' ) )
+        return;
+
+    $options = get_option( 'payment_discounts_settings' );
+
+    // Get the selected payment gateway
+    $chosen_gateway = WC()->session->get( 'chosen_payment_method' );
+
+    $discount_key = 'discount_' . $chosen_gateway;
+
+    // Check if a discount is set for the selected payment gateway
+    if ( isset( $options[ $discount_key ] ) && !empty( $options[ $discount_key ] ) ) {
+        $discount_amount = $options[ $discount_key ];
+
+        // Calculate the discount
+        $discount = $cart->subtotal * ( $discount_amount / 100 );
+
+        // Add the discount as a fee
+        $cart->add_fee( "Discount for $chosen_gateway", -$discount );
+    }
+
+    // Add fixed fee for 'cod' payment method
+    if( 'cod' == $chosen_gateway ) {
+        $cod_fee = isset( $options['cod_fee'] ) ? $options['cod_fee'] : 25; // Default to 25 if not set
+        WC()->cart->add_fee( 'Cash on delivery fee', $cod_fee );
+    }
+}
+
+add_filter( 'woocommerce_gateway_icon', 'cds_show_fee_label', 10, 2 );
+function cds_show_fee_label( $icon_html, $gateway_id ) {
+    if( 'cod' === $gateway_id ) {
+        $options = get_option( 'payment_discounts_settings' );
+        $cod_fee = isset( $options['cod_fee'] ) ? $options['cod_fee'] : 25; // Default to 25 if not set
+        return '<small>(' . wc_price( $cod_fee ) . ' fee)</small>';
+    }
+}
+
+add_action( 'woocommerce_review_order_before_payment', 'ts_refresh_payment_method' );
+function ts_refresh_payment_method(){
+?>
+<script type="text/javascript">
+(function($){
+$( 'form.checkout' ).on( 'change', 'input[name^="payment_method"]', function() {
+$('body').trigger('update_checkout');
+});
+})(jQuery);
+</script>
+<?php
+}
