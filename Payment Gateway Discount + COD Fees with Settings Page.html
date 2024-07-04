@@ -25,6 +25,8 @@ function woocommerce_payment_discounts_settings_page_callback() {
     </div>
     <?php
 }
+
+
 add_action( 'admin_init', 'register_payment_discounts_settings' );
 
 function register_payment_discounts_settings() {
@@ -83,6 +85,8 @@ function cod_fee_field_callback() {
     <input type="number" name="payment_discounts_settings[cod_fee]" value="<?php echo esc_attr( $cod_fee ); ?>" /> <?php _e( 'Currency', 'woocommerce' ); ?>
     <?php
 }
+
+
 add_filter( 'woocommerce_gateway_title', 'add_discount_amount_to_gateway_title', 10, 2 );
 function add_discount_amount_to_gateway_title( $title, $gateway_id ) {
     $options = get_option( 'payment_discounts_settings' );
@@ -121,8 +125,10 @@ function apply_discount_based_on_payment_gateway( $cart ) {
 
     // Add fixed fee for 'cod' payment method
     if( 'cod' == $chosen_gateway ) {
-        $cod_fee = isset( $options['cod_fee'] ) ? $options['cod_fee'] : 25; // Default to 25 if not set
-        WC()->cart->add_fee( 'Cash on delivery fee', $cod_fee );
+        if ( isset( $options['cod_fee'] ) && !empty( $options['cod_fee'] ) ) {
+            $cod_fee = $options['cod_fee'];
+            WC()->cart->add_fee( 'Cash on delivery fee', $cod_fee );
+        }
     }
 }
 
@@ -130,9 +136,12 @@ add_filter( 'woocommerce_gateway_icon', 'cds_show_fee_label', 10, 2 );
 function cds_show_fee_label( $icon_html, $gateway_id ) {
     if( 'cod' === $gateway_id ) {
         $options = get_option( 'payment_discounts_settings' );
-        $cod_fee = isset( $options['cod_fee'] ) ? $options['cod_fee'] : 25; // Default to 25 if not set
-        return '<small>(' . wc_price( $cod_fee ) . ' fee)</small>';
+        if ( isset( $options['cod_fee'] ) && !empty( $options['cod_fee'] ) ) {
+            $cod_fee = $options['cod_fee'];
+            return '<small>(' . wc_price( $cod_fee ) . ' fee)</small>';
+        }
     }
+    return $icon_html;
 }
 
 add_action( 'woocommerce_review_order_before_payment', 'ts_refresh_payment_method' );
